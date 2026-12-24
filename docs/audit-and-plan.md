@@ -2,7 +2,7 @@
 ## Summary
 The data pipeline is sound. The chart is not: it breaks the first design principle of the project, "never distort perception". The x-axis compresses high incomes, so the chart hides about half of the growth it exists to show.
 
-The plan keeps the pipeline and the video format, and replaces the chart design. Three decisions at the end need your answer.
+The plan keeps the pipeline and the video format, and replaces the chart design. The decisions are at the end.
 ## What was tested
 - The pipeline ran on the local IPUMS extract. The output is byte-identical to the committed `video/src/data.json`.
   
@@ -105,9 +105,8 @@ Only a new IPUMS extract can fix this, and it needs your account.
   
 
 The work happens on a branch. Nothing is pushed.
-## Decisions for you
-1. Which output do you want? I recommend the video first, then an interactive web page with a year slider that uses the same chart components. The page is a separate step, and you can drop it.
-  
-2. Which definition of "middle" leads? I recommend the relative one, because it follows Pew and matches the current band. The fixed 1971 thresholds can appear as a second view on the web page.
-  
-3. Can you download a new IPUMS extract with `ASECWTCVD`? If not, I will keep the 2019 value and add a note in the README.
+## Decisions
+
+1. The output is video only, published through the GitHub repository. There is no web page.
+2. The relative definition of "middle" leads, because it follows Pew. The README also gives the result with the 1971 thresholds held constant.
+3. The 2019 value stays as it is, with a note in the README, until a new IPUMS extract with `ASECWTCVD` is available.
