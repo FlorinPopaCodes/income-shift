@@ -5,20 +5,21 @@
   "scripts": {
     "dev": "bunx remotion studio",
     "render": "bun run render.ts",
-    "render:landscape": "bunx remotion render landscape ../output/landscape.mp4",
-    "render:square": "bunx remotion render square ../output/square.mp4",
-    "render:vertical": "bunx remotion render vertical ../output/vertical.mp4"
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@remotion/cli": "^4.0.440",
     "@remotion/google-fonts": "^4.0.440",
     "@remotion/renderer": "^4.0.440",
     "@remotion/bundler": "^4.0.440",
-    "@types/react": "^19.2.14",
-    "remotion": "^4.0.440"
+    "remotion": "^4.0.440",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4"
   },
   "devDependencies": {
     "@types/bun": "latest",
-    "typescript": "^5"
+    "typescript": "^5",
+    "@types/react": "^19.2.14"
   }
 }

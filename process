@@ -16,8 +16,8 @@ Methodology:
   - Size-adjust: income / sqrt(household_size) * sqrt(3)
   - Deflate to 2024 constant dollars (R-CPI-U-RS / C-CPI-U hybrid)
   - Floor negative real incomes at $0 for histogram + summary stats
-  - Density: % per $1k (bar area = population share)
-  - Middle-income band: 2/3 to 2x weighted median
+  - Histogram: % of adults per $10k bin up to $300k, plus one open-ended bin
+  - Middle income: 2/3 to 2x the weighted median of the same year
 
 Data source:
   Sarah Flood et al. IPUMS CPS: Version 13.0 [dataset].
@@ -64,27 +64,9 @@ CPI_INDEX = {
 BASE_YEAR = 2024
 DEFLATOR_BASE = CPI_INDEX[BASE_YEAR]
 
-# Bin edges: 3 zones + small zone 4 + overflow
-# Zone 1: $0-70k     (14 bins x $5k)
-# Zone 2: $70k-140k  (14 bins x $5k)
-# Zone 3: $140k-280k (14 bins x $10k)
-# Zone 4: $280k-500k (11 bins x $20k)
-# Overflow: $500k+    (1 bin, notional $500k)
-BIN_EDGES = np.array(
-    list(range(0, 70_001, 5_000))            # 0, 5k, ..., 70k  (15 edges)
-    + list(range(75_000, 140_001, 5_000))    # 75k, ..., 140k   (14 edges)
-    + list(range(150_000, 280_001, 10_000))  # 150k, ..., 280k  (14 edges)
-    + list(range(300_000, 500_001, 20_000)),  # 300k, ..., 500k  (11 edges)
-    dtype=np.float64,
-)
-N_EDGES = len(BIN_EDGES)  # 54 edges -> 53 bounded bins + 1 overflow = 54 bins
-N_BINS = N_EDGES  # 54 total (53 bounded + 1 overflow)
-
-# Bin widths in $k for density
-BIN_WIDTHS_K = []
-for i in range(N_EDGES - 1):
-    BIN_WIDTHS_K.append((BIN_EDGES[i + 1] - BIN_EDGES[i]) / 1000)
-BIN_WIDTHS_K.append(500.0)  # $500k+ notional width
+# Equal-width bins, so bar height and bar area both show population share.
+# Adults at or above the last edge go into a separate open-ended bin.
+BIN_EDGES = np.arange(0, 300_001, 10_000)
 
 
 def weighted_median(values, weights):
@@ -178,20 +160,6 @@ def process(df):
     adults["INCOME_YEAR"] = adults["YEAR"] - 1
     adults["PERSON_WEIGHT"] = choose_person_weights(adults)
 
-    # Compute weighted median household size per income year
-    # Use household-level records (PERNUM==1) with household weight
-    hh_records = adults[adults["PERNUM"] == 1].copy()
-    median_hhsize_by_year = {}
-    for iy in sorted(hh_records["INCOME_YEAR"].unique()):
-        mask = hh_records["INCOME_YEAR"] == iy
-        sizes = hh_records.loc[mask, "NUMPREC"].values.astype(float)
-        wts = hh_records.loc[mask, "ASECWTH"].values.astype(float)
-        median_hhsize_by_year[iy] = float(weighted_median(sizes, wts))
-
-    print(f"\nMedian household size range: "
-          f"{min(median_hhsize_by_year.values()):.2f} - "
-          f"{max(median_hhsize_by_year.values()):.2f}")
-
     # Size-adjust income to a fixed 3-person household, following Pew.
     income_years = adults["INCOME_YEAR"].values
     hhsizes = adults["NUMPREC"].values.astype(float)
@@ -221,43 +189,32 @@ def process(df):
         if total_weight == 0:
             continue
 
-        # Weighted median and mean of size-adjusted real income
-        w_median = weighted_median(incomes, weights)
-        w_mean = float(np.dot(incomes, weights) / total_weight)
+        def share(selected):
+            return round(float(weights[selected].sum() / total_weight * 100), 3)
 
-        # Middle-income band
-        mid_low = w_median * 2 / 3
-        mid_high = w_median * 2
+        median = float(weighted_median(incomes, weights))
+        lower = incomes < median * 2 / 3
+        upper = incomes > median * 2
 
-        # Bin into histogram
         bin_idx = np.searchsorted(BIN_EDGES, incomes, side="right") - 1
-        bin_idx = np.clip(bin_idx, 0, N_BINS - 1)
+        last = len(BIN_EDGES) - 1
 
-        # Compute density: % per $1k
-        bars = []
-        for i in range(N_BINS):
-            pct = float(weights[bin_idx == i].sum() / total_weight * 100)
-            bars.append(round(pct / BIN_WIDTHS_K[i], 4))
-
-        total_adults_k = round(float(total_weight) / 1000)
-
-        results.append({
-            "y": int(income_year),
-            "b": bars,
-            "m": round(float(w_median)),
-            "n": round(float(w_mean)),
-            "h": total_adults_k,
-            "ml": round(float(mid_low)),
-            "mu": round(float(mid_high)),
-            "hs": round(median_hhsize_by_year[income_year], 2),
-        })
-
-        # Validation: sum(density * width) should ~ 100%
-        area = sum(bars[i] * BIN_WIDTHS_K[i] for i in range(N_BINS))
-        print(f"  {income_year}: median=${w_median:>8,.0f}  "
-              f"middle=${mid_low:>7,.0f}-${mid_high:>8,.0f}  "
-              f"adults={total_adults_k:>5,}k  hhsize={median_hhsize_by_year[income_year]:.1f}  "
-              f"area={area:.1f}%")
+        result = {
+            "year": int(income_year),
+            "median": round(median),
+            "shares": {
+                "lower": share(lower),
+                "middle": share(~lower & ~upper),
+                "upper": share(upper),
+            },
+            "bins": [share(bin_idx == i) for i in range(last)],
+            "over": share(bin_idx == last),
+        }
+        results.append(result)
+        s = result["shares"]
+        print(f"  {income_year}: median=${median:>8,.0f}  "
+              f"lower={s['lower']:.1f}%  middle={s['middle']:.1f}%  "
+              f"upper={s['upper']:.1f}%  adults={mask.sum():,}")
 
     return results
 
@@ -274,7 +231,7 @@ def main():
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     output = {
-        "bin_widths_k": [float(w) for w in BIN_WIDTHS_K],
+        "edges": BIN_EDGES.tolist(),
         "years": results,
     }
 
@@ -282,9 +239,8 @@ def main():
         json.dump(output, f, separators=(",", ":"))
 
     size_kb = output_path.stat().st_size / 1024
-    print(f"\nSaved {len(results)} years ({results[0]['y']}-{results[-1]['y']}) "
+    print(f"\nSaved {len(results)} years ({results[0]['year']}-{results[-1]['year']}) "
           f"to {output_path} ({size_kb:.0f}KB)")
-    print(f"Bins per year: {len(results[0]['b'])}")
 
 
 if __name__ == "__main__":
