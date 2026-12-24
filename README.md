@@ -2,7 +2,7 @@
 
 Animated visualization of how US household income distribution has changed from 1971 to 2025, rendered as shareable video. Inspired by [Alan Smith's work at the Financial Times](https://www.ft.com/content/98ce14ee-99a6-11e5-95c7-d47aa298f769?syn-25a6b1a6=1) using Pew Research Center methodology.
 
-![Histogram of US household income in 2025 with the 1971 shape as an outline](docs/hero.png)
+![Dot histogram of US household income in 2025 with the 1971 shape as an outline](docs/hero.png)
 
 From 1971 to 2025, the share of adults in middle-income households fell from 60% to 50%. The upper-income share grew from 12% to 18%, and the lower-income share grew from 29% to 32%. "Middle income" is relative here: it means two-thirds to double the median of the same year.
 
@@ -12,7 +12,9 @@ Incomes also rose. The median grew from $64,728 to $112,583 in 2025 dollars. If 
 
 A histogram of size-adjusted household income (in 2025 dollars) moves through all 55 years from 1971 to 2025. The colors show the lower, middle, and upper income groups. An outline keeps the 1971 shape for comparison, and a dashed line shows the median.
 
-The bars move smoothly between years. The data is exact at each year and interpolated for the few frames in between.
+The adults appear as dots, and each dot is an equal share of adults. A dot keeps its rank as the income distribution moves, so it does not follow one person over time. The dots move smoothly between years, and their positions are averaged over neighboring years to reduce survey noise. The exact shares show as pale bars behind the dots.
+
+At the end, the dots regroup into three blocks showing the 1971 shares. Hollow dots mark the decline in the middle-income share by 2025. Darker dots show how much the lower- and upper-income shares grew. The video lasts 29 seconds at 60 frames per second.
 
 Output formats:
 - **Landscape** (1920x1080) -- presentations, YouTube
@@ -31,12 +33,13 @@ bun install
 bun run dev          # opens Remotion Studio at localhost:3000
 ```
 
-To render final videos:
+From `video/`, render all layouts with one command.
 
 ```bash
-bun run render               # MP4 + WebM for all 3 formats, to ../output/
-bun run render landscape     # one format only
+bun run render
 ```
+
+Each layout writes four files to `output/` at the repository root. For example, `bun run render square` produces `square.mp4`, `square.webm`, `square-poster.png` (the 2025 histogram) and `square-final.png` (the closing comparison). You can pass any combination of `landscape`, `square` and `vertical` to update only those layouts.
 
 To run the tests:
 
@@ -125,10 +128,10 @@ income-shift/
   video/
     src/
       data.json              # pre-processed distribution data
-      components/            # React/SVG chart components
-      lib/                   # data access, geometry, layouts, timeline
+      components/            # React chart components (SVG and canvas)
+      lib/                   # data access, geometry, dots, layouts, timeline
     render.ts                # batch render script
-  output/                    # rendered videos (gitignored)
+  output/                    # rendered videos and stills (gitignored)
 ```
 
 ## Data citation
