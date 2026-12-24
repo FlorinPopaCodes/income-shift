@@ -56,7 +56,7 @@ export const Histogram: React.FC<{ spec: LayoutSpec; d: YearData }> = ({
   const xTicks: number[] = [];
   for (let v = 0; v <= AXIS_MAX; v += spec.xTickStep) xTicks.push(v);
 
-  // The outline label sits left of the peak, where the median line never goes.
+  // The outline label sits above and left of the peak, where the median line never goes.
   const peak = firstBars.reduce((a, b) => (b.h > a.h ? b : a));
 
   return (
@@ -102,7 +102,7 @@ export const Histogram: React.FC<{ spec: LayoutSpec; d: YearData }> = ({
       </g>
       <text
         x={peak.x - 8}
-        y={peak.y}
+        y={peak.y - 10}
         textAnchor="end"
         fill={color.text}
         fontWeight={600}
