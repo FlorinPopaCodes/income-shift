@@ -1,8 +1,9 @@
 import React from "react";
-import { edges, first, type YearData } from "../lib/data";
+import { BANDS_FROM, edges, first, overEdges, type YearData } from "../lib/data";
 import {
   binRects,
   outlinePath,
+  overBandRects,
   overRect,
   xOf,
   yOf,
@@ -16,6 +17,12 @@ const AXIS_MAX = edges[edges.length - 1];
 const Y_TICKS = Array.from(
   { length: Math.floor((Y_MAX - 1) / 2) + 1 },
   (_, i) => i * 2,
+);
+
+const BAND_NAMES = overEdges.map((from, i) =>
+  i === overEdges.length - 1
+    ? `$${from / 1000}k+`
+    : `$${from / 1000}\u2013${overEdges[i + 1] / 1000}k`,
 );
 
 const Bar: React.FC<{ r: Rect; fill: string }> = ({ r, fill }) => (
@@ -43,8 +50,29 @@ export const Histogram: React.FC<{ spec: LayoutSpec; d: YearData }> = ({
 
   const bars = binRects(plot, d);
   const over = overRect(plot, d);
+  const showBands = d.year >= BANDS_FROM;
+  const bands = overBandRects(plot, d);
   const firstBars = binRects(plot, first);
   const firstOver = overRect(plot, first);
+
+  // The total sits above the column, and each band label is level with its slice.
+  const overLabels = [
+    {
+      name: `$${AXIS_MAX / 1000}k+`,
+      percent: d.over,
+      size: label * 1.25,
+      x: over.x + over.w,
+      y: Math.min(over.y, firstOver.y) - 12,
+    },
+    ...(showBands ? bands : []).map((r, i) => ({
+      name: BAND_NAMES[i],
+      percent: d.overBands[i],
+      size: label,
+      x: over.x - 12,
+      // At least 1% up, so the lowest label stays clear of the bars beside it.
+      y: Math.min(r.y + r.h / 2, yOf(plot, 1)) + label * 0.35,
+    })),
+  ];
 
   // The thresholds fall inside bins, so each group is a clipped copy of the bars.
   const groups = [
@@ -54,16 +82,16 @@ export const Histogram: React.FC<{ spec: LayoutSpec; d: YearData }> = ({
   ] as const;
 
   const xTicks: number[] = [];
-  for (let v = 0; v <= AXIS_MAX; v += spec.xTickStep) xTicks.push(v);
+  for (let v = 0; v < AXIS_MAX; v += spec.xTickStep) xTicks.push(v);
 
-  // The outline label sits above and left of the peak, where the median line never goes.
+  // The outline label sits above the peak, where the median line never goes.
   const peak = firstBars.reduce((a, b) => (b.h > a.h ? b : a));
 
   return (
     <svg
       width={spec.width}
       height={spec.height}
-      style={{ position: "absolute", inset: 0 }}
+      style={{ position: "absolute", inset: 0, fontVariantNumeric: "tabular-nums" }}
       fontSize={label}
       fill={color.textMuted}
     >
@@ -82,6 +110,22 @@ export const Histogram: React.FC<{ spec: LayoutSpec; d: YearData }> = ({
         </g>
       ))}
 
+      {/* Stops the gridlines before the labels of the column. */}
+      {overLabels.map((l) => (
+        <rect
+          key={l.name}
+          x={l.x - l.size * 7.8}
+          y={l.y - l.size}
+          width={over.x + over.w - l.x + l.size * 7.8}
+          height={l.size * 1.6}
+          fill={color.bg}
+        />
+      ))}
+
+      <text x={spec.pad} y={plot.y + label * 0.8}>
+        % of adults
+      </text>
+
       {groups.map(({ id, from, to }) => (
         <g key={id}>
           <clipPath id={`clip-${id}`}>
@@ -94,14 +138,20 @@ export const Histogram: React.FC<{ spec: LayoutSpec; d: YearData }> = ({
           </g>
         </g>
       ))}
-      <Bar r={over} fill={color.upper} />
+      {showBands ? (
+        bands.map((r, i) => (
+          <Bar key={i} r={r} fill={color.overBands[i]} />
+        ))
+      ) : (
+        <Bar r={over} fill={color.upper} />
+      )}
 
       <g fill="none" stroke={color.text} strokeWidth={2.5}>
         <path d={outlinePath(plot, firstBars)} />
         <path d={outlinePath(plot, [firstOver])} />
       </g>
       <text
-        x={peak.x - 8}
+        x={peak.x + peak.w}
         y={peak.y - 10}
         textAnchor="end"
         fill={color.text}
@@ -137,15 +187,19 @@ export const Histogram: React.FC<{ spec: LayoutSpec; d: YearData }> = ({
           </text>
         </g>
       ))}
-      <text
-        x={over.x + over.w}
-        y={Math.min(over.y, firstOver.y) - 14}
-        textAnchor="end"
-        fill={color.text}
-      >
-        <tspan>Over ${AXIS_MAX / 1000}k: </tspan>
-        <tspan fontWeight={600}>{Math.round(d.over)}%</tspan>
+      <text x={over.x + over.w} y={base + 12 + label} textAnchor="end">
+        ${AXIS_MAX / 1000}k+
       </text>
+      {overLabels.map((l) => (
+        <g key={l.name} fontSize={l.size} textAnchor="end">
+          <text x={l.x - l.size * 2.7} y={l.y}>
+            {l.name}
+          </text>
+          <text x={l.x} y={l.y} fill={color.text} fontWeight={600}>
+            {l.percent.toFixed(1)}%
+          </text>
+        </g>
+      ))}
     </svg>
   );
 };

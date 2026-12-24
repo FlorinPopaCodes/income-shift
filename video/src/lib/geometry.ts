@@ -17,15 +17,14 @@ export interface Rect {
 const BIN_COUNT = edges.length - 1;
 const AXIS_MAX = edges[BIN_COUNT];
 
-// The open-ended group has no true width. It is drawn six bins wide and its
-// height is divided by six, so its area uses the same scale as the bars.
-const OVER_WIDTH = 6;
+// The open-ended group is one more column after a gap. It is as wide as a bin,
+// so its height reads on the y-axis and its area uses the same scale as the bars.
 const OVER_GAP = 1;
 
 /** Top of the y-axis, in % of adults per bin. Leaves room for the median label. */
-export const Y_MAX = Math.ceil(Math.max(...years.flatMap((d) => d.bins))) + 1;
+export const Y_MAX = Math.ceil(Math.max(...years.flatMap((d) => [...d.bins, d.over]))) + 1;
 
-const binWidth = (plot: Plot) => plot.w / (BIN_COUNT + OVER_GAP + OVER_WIDTH);
+const binWidth = (plot: Plot) => plot.w / (BIN_COUNT + OVER_GAP + 1);
 
 export const xOf = (plot: Plot, dollars: number) =>
   plot.x + (dollars / AXIS_MAX) * BIN_COUNT * binWidth(plot);
@@ -50,9 +49,19 @@ export const overRect = (plot: Plot, d: YearData): Rect =>
   column(
     plot,
     xOf(plot, AXIS_MAX) + OVER_GAP * binWidth(plot),
-    OVER_WIDTH * binWidth(plot),
-    d.over / OVER_WIDTH,
+    binWidth(plot),
+    d.over,
   );
+
+/** The open-ended column cut into one slice per band, lowest band at the bottom. */
+export const overBandRects = (plot: Plot, d: YearData): Rect[] => {
+  let y = yOf(plot, 0);
+  return d.overBands.map((v) => {
+    const r = overRect(plot, { ...d, over: v });
+    y -= r.h;
+    return { ...r, y };
+  });
+};
 
 /** Stepped outline along the tops of adjacent rects. */
 export function outlinePath(plot: Plot, rects: Rect[]): string {

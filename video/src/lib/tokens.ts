@@ -16,4 +16,6 @@ export const color = {
   lower: "#b8831a",
   middle: "#a8483f",
   upper: "#2a78b0",
+  /** Bands above $300k, lowest first. */
+  overBands: ["#2a78b0", "#1b5078", "#0c2a40"],
 } as const;
