@@ -16,6 +16,8 @@ export const color = {
   lower: "#b8831a",
   middle: "#a8483f",
   upper: "#2a78b0",
+  /** Dots that a group gains. Not a band color, so a gain does not read as an income band. */
+  gains: { lower: "#774509", upper: "#1d3f8c" },
   /** Bands above $300k, lowest first. */
   overBands: ["#2a78b0", "#1b5078", "#0c2a40"],
 } as const;

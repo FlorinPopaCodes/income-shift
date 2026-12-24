@@ -25,6 +25,11 @@ const BAND_NAMES = overEdges.map((from, i) =>
     : `$${from / 1000}\u2013${overEdges[i + 1] / 1000}k`,
 );
 
+interface LayerProps {
+  spec: LayoutSpec;
+  d: YearData;
+}
+
 const Bar: React.FC<{ r: Rect; fill: string }> = ({ r, fill }) => (
   <rect
     x={r.x}
@@ -37,34 +42,19 @@ const Bar: React.FC<{ r: Rect; fill: string }> = ({ r, fill }) => (
   />
 );
 
-export const Histogram: React.FC<{ spec: LayoutSpec; d: YearData }> = ({
-  spec,
-  d,
-}) => {
-  const { plot, label } = spec;
-  const base = yOf(plot, 0);
-  const lowerEnd = xOf(plot, (d.median * 2) / 3);
-  const middleEnd = xOf(plot, d.median * 2);
-  const axisEnd = xOf(plot, AXIS_MAX);
-  const medianX = xOf(plot, d.median);
-
-  const bars = binRects(plot, d);
+/** The total sits above the column, and each band label is level with its slice. */
+const overLabelsOf = ({ plot, label }: LayoutSpec, d: YearData) => {
   const over = overRect(plot, d);
-  const showBands = d.year >= BANDS_FROM;
-  const bands = overBandRects(plot, d);
-  const firstBars = binRects(plot, first);
-  const firstOver = overRect(plot, first);
-
-  // The total sits above the column, and each band label is level with its slice.
-  const overLabels = [
+  const bands = d.year >= BANDS_FROM ? overBandRects(plot, d) : [];
+  return [
     {
       name: `$${AXIS_MAX / 1000}k+`,
       percent: d.over,
       size: label * 1.25,
       x: over.x + over.w,
-      y: Math.min(over.y, firstOver.y) - 12,
+      y: Math.min(over.y, overRect(plot, first).y) - 12,
     },
-    ...(showBands ? bands : []).map((r, i) => ({
+    ...bands.map((r, i) => ({
       name: BAND_NAMES[i],
       percent: d.overBands[i],
       size: label,
@@ -73,28 +63,14 @@ export const Histogram: React.FC<{ spec: LayoutSpec; d: YearData }> = ({
       y: Math.min(r.y + r.h / 2, yOf(plot, 1)) + label * 0.35,
     })),
   ];
+};
 
-  // The thresholds fall inside bins, so each group is a clipped copy of the bars.
-  const groups = [
-    { id: "lower", from: plot.x, to: lowerEnd },
-    { id: "middle", from: lowerEnd, to: middleEnd },
-    { id: "upper", from: middleEnd, to: axisEnd },
-  ] as const;
-
-  const xTicks: number[] = [];
-  for (let v = 0; v < AXIS_MAX; v += spec.xTickStep) xTicks.push(v);
-
-  // The outline label sits above the peak, where the median line never goes.
-  const peak = firstBars.reduce((a, b) => (b.h > a.h ? b : a));
-
+/** Gridlines and the y-axis. Goes behind the bars. */
+export const Grid: React.FC<LayerProps> = ({ spec, d }) => {
+  const { plot, label } = spec;
+  const over = overRect(plot, d);
   return (
-    <svg
-      width={spec.width}
-      height={spec.height}
-      style={{ position: "absolute", inset: 0, fontVariantNumeric: "tabular-nums" }}
-      fontSize={label}
-      fill={color.textMuted}
-    >
+    <>
       {Y_TICKS.map((v) => (
         <g key={v}>
           <line
@@ -111,7 +87,7 @@ export const Histogram: React.FC<{ spec: LayoutSpec; d: YearData }> = ({
       ))}
 
       {/* Stops the gridlines before the labels of the column. */}
-      {overLabels.map((l) => (
+      {overLabelsOf(spec, d).map((l) => (
         <rect
           key={l.name}
           x={l.x - l.size * 7.8}
@@ -125,7 +101,24 @@ export const Histogram: React.FC<{ spec: LayoutSpec; d: YearData }> = ({
       <text x={spec.pad} y={plot.y + label * 0.8}>
         % of adults
       </text>
+    </>
+  );
+};
 
+export const Bars: React.FC<LayerProps> = ({ spec: { plot }, d }) => {
+  const lowerEnd = xOf(plot, (d.median * 2) / 3);
+  const middleEnd = xOf(plot, d.median * 2);
+  const bars = binRects(plot, d);
+
+  // The thresholds fall inside bins, so each group is a clipped copy of the bars.
+  const groups = [
+    { id: "lower", from: plot.x, to: lowerEnd },
+    { id: "middle", from: lowerEnd, to: middleEnd },
+    { id: "upper", from: middleEnd, to: xOf(plot, AXIS_MAX) },
+  ] as const;
+
+  return (
+    <>
       {groups.map(({ id, from, to }) => (
         <g key={id}>
           <clipPath id={`clip-${id}`}>
@@ -138,14 +131,34 @@ export const Histogram: React.FC<{ spec: LayoutSpec; d: YearData }> = ({
           </g>
         </g>
       ))}
-      {showBands ? (
-        bands.map((r, i) => (
+      {d.year >= BANDS_FROM ? (
+        overBandRects(plot, d).map((r, i) => (
           <Bar key={i} r={r} fill={color.overBands[i]} />
         ))
       ) : (
-        <Bar r={over} fill={color.upper} />
+        <Bar r={overRect(plot, d)} fill={color.upper} />
       )}
+    </>
+  );
+};
 
+/** The 1971 outline, the median, the x-axis, and the labels. Goes over the bars. */
+export const Annotations: React.FC<LayerProps> = ({ spec, d }) => {
+  const { plot, label } = spec;
+  const base = yOf(plot, 0);
+  const medianX = xOf(plot, d.median);
+  const over = overRect(plot, d);
+  const firstBars = binRects(plot, first);
+  const firstOver = overRect(plot, first);
+
+  const xTicks: number[] = [];
+  for (let v = 0; v < AXIS_MAX; v += spec.xTickStep) xTicks.push(v);
+
+  // The outline label sits above the peak, where the median line never goes.
+  const peak = firstBars.reduce((a, b) => (b.h > a.h ? b : a));
+
+  return (
+    <>
       <g fill="none" stroke={color.text} strokeWidth={2.5}>
         <path d={outlinePath(plot, firstBars)} />
         <path d={outlinePath(plot, [firstOver])} />
@@ -190,7 +203,7 @@ export const Histogram: React.FC<{ spec: LayoutSpec; d: YearData }> = ({
       <text x={over.x + over.w} y={base + 12 + label} textAnchor="end">
         ${AXIS_MAX / 1000}k+
       </text>
-      {overLabels.map((l) => (
+      {overLabelsOf(spec, d).map((l) => (
         <g key={l.name} fontSize={l.size} textAnchor="end">
           <text x={l.x - l.size * 2.7} y={l.y}>
             {l.name}
@@ -200,6 +213,28 @@ export const Histogram: React.FC<{ spec: LayoutSpec; d: YearData }> = ({
           </text>
         </g>
       ))}
-    </svg>
+    </>
   );
 };
+
+/** Full-frame SVG with the text defaults that the layers expect. */
+export const ChartSvg: React.FC<{
+  spec: LayoutSpec;
+  style?: React.CSSProperties;
+  children: React.ReactNode;
+}> = ({ spec, style, children }) => (
+  <svg
+    width={spec.width}
+    height={spec.height}
+    style={{
+      position: "absolute",
+      inset: 0,
+      fontVariantNumeric: "tabular-nums",
+      ...style,
+    }}
+    fontSize={spec.label}
+    fill={color.textMuted}
+  >
+    {children}
+  </svg>
+);
