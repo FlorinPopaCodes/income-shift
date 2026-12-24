@@ -59,7 +59,7 @@ export const IncomeChart: React.FC<{ layout: Layout }> = ({ layout }) => {
         }}
       >
         Middle income: two-thirds to double the median of that year. Source:
-        IPUMS CPS, adults 18+.
+        IPUMS CPS and Census Bureau, adults 18+.
       </div>
     </AbsoluteFill>
   );

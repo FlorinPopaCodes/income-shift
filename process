@@ -9,32 +9,38 @@
 # ]
 # ///
 """
-Process IPUMS CPS ASEC microdata into income distribution JSON for Remotion.
+Process CPS ASEC microdata into income distribution JSON for Remotion.
 
 Methodology:
-  - Unit: adults (age 18+), weighted by ASECWT except YEAR=2020 uses ASECWTCVD
+  - Unit: adults (age 18+), weighted by the ASEC person weight; survey year 2020
+    uses the Census weight that adjusts for nonresponse during COVID
   - Size-adjust: income / sqrt(household_size) * sqrt(3)
-  - Deflate to 2024 constant dollars (R-CPI-U-RS / C-CPI-U hybrid)
+  - Deflate to 2025 constant dollars (R-CPI-U-RS / C-CPI-U hybrid)
   - Floor negative real incomes at $0 for histogram + summary stats
   - Histogram: % of adults per $10k bin up to $300k, plus one open-ended bin
   - Middle income: 2/3 to 2x the weighted median of the same year
 
-Data source:
+Data sources:
+  Survey years 2020 and 2026: Census Bureau CPS ASEC public use files.
+  All other survey years:
   Sarah Flood et al. IPUMS CPS: Version 13.0 [dataset].
   Minneapolis, MN: IPUMS, 2025. https://doi.org/10.18128/D030.V13.0
 
 Usage:
-  ./process                  # reads from ipums_extract/
+  ./process                  # reads from ipums_extract/ and census_extract/
   ./process --output data.json
 """
 
 import json
 import argparse
-import sys
+import zipfile
 import numpy as np
 from pathlib import Path
 
 EXTRACT_DIR = Path("ipums_extract")
+CENSUS_DIR = Path("census_extract")
+# Survey years read from Census files instead of the IPUMS extract.
+CENSUS_YEARS = [2020, 2026]
 DEFAULT_OUTPUT = "video/src/data.json"
 TARGET_HHSIZE = 3.0
 
@@ -42,10 +48,9 @@ TARGET_HHSIZE = 3.0
 # Hybrid series matching Census P-60 reports:
 #   1967-1977: CPI-U-X1 (experimental, rental equivalence)
 #   1978-1999: R-CPI-U-RS (BLS research series)
-#   2000-2022: C-CPI-U (chained CPI, final/revised)
+#   2000-2025: C-CPI-U (chained CPI)
 #
-# 1967-2022: Census Table P-60/279
-# 2023-2024: estimated from FRED C-CPI-U (series SUUR0000SA0)
+# Source: Census price index table for P60-289
 CPI_INDEX = {
     1967: 22.7, 1968: 23.6, 1969: 24.6, 1970: 25.8, 1971: 26.9,
     1972: 27.8, 1973: 29.5, 1974: 32.4, 1975: 35.1, 1976: 37.1,
@@ -57,11 +62,10 @@ CPI_INDEX = {
     2002: 105.6, 2003: 107.8, 2004: 110.5, 2005: 113.7, 2006: 117.0,
     2007: 120.0, 2008: 124.4, 2009: 123.9, 2010: 125.6, 2011: 129.5,
     2012: 132.0, 2013: 133.6, 2014: 135.5, 2015: 135.4, 2016: 136.6,
-    2017: 139.0, 2018: 141.8, 2019: 143.9, 2020: 145.4, 2021: 152.0,
-    2022: 163.9,
-    2023: 170.0, 2024: 174.4,
+    2017: 139.0, 2018: 141.8, 2019: 143.9, 2020: 145.4, 2021: 151.9,
+    2022: 163.6, 2023: 170.0, 2024: 174.4, 2025: 178.7,
 }
-BASE_YEAR = 2024
+BASE_YEAR = 2025
 DEFLATOR_BASE = CPI_INDEX[BASE_YEAR]
 
 # Equal-width bins, so bar height and bar area both show population share.
@@ -103,41 +107,43 @@ def load_extract():
     return df
 
 
-def choose_person_weights(adults):
-    weights = adults["ASECWT"].values.astype(float).copy()
-    covid_mask = adults["YEAR"].values == 2020
+def load_census(year):
+    """Read a Census ASEC public use file into the IPUMS column names."""
+    import pandas as pd
 
-    if not covid_mask.any():
-        return weights
+    yy = year % 100
+    print(f"Reading Census ASEC {year}...")
+    with zipfile.ZipFile(CENSUS_DIR / f"asecpub{yy}csv.zip") as z:
+        persons = pd.read_csv(z.open(f"pppub{yy}.csv"),
+                              usecols=["PH_SEQ", "PPPOS", "A_AGE", "MARSUPWT"])
+        households = pd.read_csv(z.open(f"hhpub{yy}.csv"),
+                                 usecols=["H_SEQ", "H_NUMPER", "HTOTVAL"])
+    df = persons.merge(households, left_on="PH_SEQ", right_on="H_SEQ",
+                       validate="m:1")
 
-    if "ASECWTCVD" not in adults.columns:
-        print(
-            "Warning: ASECWTCVD is missing from the extract; using ASECWT for YEAR=2020.",
-            file=sys.stderr,
-        )
-        return weights
+    if year == 2020:
+        weights = pd.read_csv(CENSUS_DIR / "cps2020_ebw_covidnonresp.csv")
+        df = df.merge(weights, left_on=["PH_SEQ", "PPPOS"],
+                      right_on=["h_seq", "pppos"], validate="1:1")
+        weight = df["ebw_pu_person"]
+    else:
+        weight = df["MARSUPWT"]
 
-    covid_weights = adults["ASECWTCVD"].values.astype(float)
-    available_mask = covid_mask & ~np.isnan(covid_weights)
+    return pd.DataFrame({
+        "YEAR": year,
+        "NUMPREC": df["H_NUMPER"],
+        "HHINCOME": df["HTOTVAL"],
+        "ASECWT": weight.astype(float),
+        "AGE": df["A_AGE"],
+    })
 
-    if not available_mask.any():
-        print(
-            "Warning: ASECWTCVD is empty for YEAR=2020; using ASECWT for that survey year.",
-            file=sys.stderr,
-        )
-        return weights
 
-    weights[available_mask] = covid_weights[available_mask]
+def load_all():
+    import pandas as pd
 
-    missing_count = int(covid_mask.sum() - available_mask.sum())
-    if missing_count:
-        print(
-            f"Warning: ASECWTCVD missing on {missing_count:,} YEAR=2020 adult records; "
-            "falling back to ASECWT for those cases.",
-            file=sys.stderr,
-        )
-
-    return weights
+    ipums = load_extract()
+    ipums = ipums[~ipums["YEAR"].isin(CENSUS_YEARS)]
+    return pd.concat([ipums, *map(load_census, CENSUS_YEARS)], ignore_index=True)
 
 
 def process(df):
@@ -158,7 +164,6 @@ def process(df):
 
     # Income year = survey year - 1 (ASEC conducted in March, reports prior year)
     adults["INCOME_YEAR"] = adults["YEAR"] - 1
-    adults["PERSON_WEIGHT"] = choose_person_weights(adults)
 
     # Size-adjust income to a fixed 3-person household, following Pew.
     income_years = adults["INCOME_YEAR"].values
@@ -167,9 +172,9 @@ def process(df):
 
     adjusted_income = raw_income / np.sqrt(hhsizes) * np.sqrt(TARGET_HHSIZE)
 
-    # Deflate to 2024 constant dollars, then floor negatives at zero so the
+    # Deflate to 2025 constant dollars, then floor negatives at zero so the
     # histogram, median, mean, and middle-income thresholds all use one rule.
-    deflators = np.array([DEFLATOR_BASE / CPI_INDEX.get(y, DEFLATOR_BASE)
+    deflators = np.array([DEFLATOR_BASE / CPI_INDEX[y]
                           for y in income_years])
     real_income = np.maximum(adjusted_income * deflators, 0.0)
     adults["REAL_INCOME"] = real_income
@@ -178,12 +183,12 @@ def process(df):
     results = []
 
     for income_year in sorted(adults["INCOME_YEAR"].unique()):
-        if income_year < 1971 or income_year > 2024:
+        if income_year < 1971 or income_year > BASE_YEAR:
             continue
 
         mask = income_years == income_year
         incomes = real_income[mask]
-        weights = adults["PERSON_WEIGHT"].values[mask]
+        weights = adults["ASECWT"].values[mask].astype(float)
         total_weight = weights.sum()
 
         if total_weight == 0:
@@ -224,7 +229,7 @@ def main():
     parser.add_argument("--output", "-o", default=DEFAULT_OUTPUT)
     args = parser.parse_args()
 
-    df = load_extract()
+    df = load_all()
     results = process(df)
 
     output_path = Path(args.output)

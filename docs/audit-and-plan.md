@@ -109,4 +109,5 @@ The work happens on a branch. Nothing is pushed.
 
 1. The output is video only, published through the GitHub repository. There is no web page.
 2. The relative definition of "middle" leads, because it follows Pew. The README also gives the result with the 1971 thresholds held constant.
-3. The 2019 value stays as it is, with a note in the README, until a new IPUMS extract with `ASECWTCVD` is available.
+3. The 2019 value uses the public Census file with the weights that adjust for COVID nonresponse. No new IPUMS extract is necessary.
+4. The series includes income year 2025, from the public Census file. All dollar values are in 2025 dollars. The findings above describe the earlier version, in 2024 dollars.
