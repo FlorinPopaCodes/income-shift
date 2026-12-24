@@ -18,6 +18,7 @@ Methodology:
   - Deflate to 2025 constant dollars (R-CPI-U-RS / C-CPI-U hybrid)
   - Floor negative real incomes at $0 for histogram + summary stats
   - Histogram: % of adults per $10k bin up to $300k, plus one open-ended bin
+    that is also split into bands at $400k and $500k
   - Middle income: 2/3 to 2x the weighted median of the same year
 
 Data sources:
@@ -71,6 +72,8 @@ DEFLATOR_BASE = CPI_INDEX[BASE_YEAR]
 # Equal-width bins, so bar height and bar area both show population share.
 # Adults at or above the last edge go into a separate open-ended bin.
 BIN_EDGES = np.arange(0, 300_001, 10_000)
+# Lower edges of the bands inside the open-ended bin.
+OVER_EDGES = np.array([300_000, 400_000, 500_000])
 
 
 def weighted_median(values, weights):
@@ -203,6 +206,7 @@ def process(df):
 
         bin_idx = np.searchsorted(BIN_EDGES, incomes, side="right") - 1
         last = len(BIN_EDGES) - 1
+        band_idx = np.searchsorted(OVER_EDGES, incomes, side="right") - 1
 
         result = {
             "year": int(income_year),
@@ -214,6 +218,7 @@ def process(df):
             },
             "bins": [share(bin_idx == i) for i in range(last)],
             "over": share(bin_idx == last),
+            "overBands": [share(band_idx == i) for i in range(len(OVER_EDGES))],
         }
         results.append(result)
         s = result["shares"]
@@ -237,6 +242,7 @@ def main():
 
     output = {
         "edges": BIN_EDGES.tolist(),
+        "overEdges": OVER_EDGES.tolist(),
         "years": results,
     }
 

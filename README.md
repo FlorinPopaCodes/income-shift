@@ -105,7 +105,9 @@ Source: [Census price index table for P60-289](https://www2.census.gov/programs-
 
 The x-axis is linear, with 30 bins of $10k from $0 to $300k. Equal area therefore means an equal number of adults.
 
-Adults above $300k (9.7% in 2025) go into one separate block. The block has no true width, so it is drawn six bins wide with its height divided by six. Its area uses the same scale as the bars.
+Adults above $300k (9.7% in 2025) go into one more column after a gap. The column is as wide as a bin, so its height reads on the same y-axis as the bars, and its area uses the same scale.
+
+From 1995, the column is cut into three slices: $300k to $400k, $400k to $500k, and over $500k. In 2025 they hold 4.7%, 2.2%, and 2.7% of adults. Before 1995 the column stays whole, because the survey recorded high incomes differently (see below).
 
 ### High incomes before 1995
 

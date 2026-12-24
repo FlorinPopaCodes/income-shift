@@ -9,14 +9,21 @@ export interface YearData {
   bins: number[];
   /** % of adults above the last bin edge. */
   over: number;
+  /** `over` split at `overEdges`, lowest band first. */
+  overBands: number[];
 }
 
 export type Group = keyof YearData["shares"];
 
 export const edges: number[] = rawData.edges;
+/** Lower edge of each band above the last bin edge. */
+export const overEdges: number[] = rawData.overEdges;
 export const years: YearData[] = rawData.years;
 export const first = years[0];
 export const last = years[years.length - 1];
+
+/** Earlier surveys capped high incomes, so the bands above $300k are not comparable. */
+export const BANDS_FROM = 1995;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
@@ -36,5 +43,6 @@ export function dataAt(position: number): YearData {
     },
     bins: a.bins.map((v, k) => lerp(v, b.bins[k], t)),
     over: lerp(a.over, b.over, t),
+    overBands: a.overBands.map((v, k) => lerp(v, b.overBands[k], t)),
   };
 }

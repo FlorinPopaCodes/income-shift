@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { dataAt, edges, years } from "./data";
-import { binRects, overRect, Y_MAX, type Plot, type Rect } from "./geometry";
+import { binRects, overBandRects, overRect, yOf, Y_MAX, type Plot, type Rect } from "./geometry";
 
 const plot: Plot = { x: 50, y: 100, w: 1800, h: 600 };
 const area = (r: Rect) => r.w * r.h;
@@ -15,6 +15,29 @@ test("drawn area is proportional to population share in every year", () => {
       expect(area(r)).toBeCloseTo(d.bins[i] * areaPerPercent, 4),
     );
     expect(area(over)).toBeCloseTo(d.over * areaPerPercent, 4);
+  }
+});
+
+test("the column above the last edge reads on the same y-axis as the bars", () => {
+  for (const d of years) {
+    const over = overRect(plot, d);
+    expect(over.y).toBeCloseTo(yOf(plot, d.over), 6);
+    expect(over.w).toBeCloseTo(binRects(plot, d)[0].w, 6);
+  }
+});
+
+test("the slices fill the column above the last edge, each with its true area", () => {
+  for (const d of years) {
+    const over = overRect(plot, d);
+    const slices = overBandRects(plot, d);
+    const areaPerPercent = area(over) / d.over;
+    slices.forEach((r, i) => {
+      expect(area(r)).toBeCloseTo(d.overBands[i] * areaPerPercent, 4);
+      const below = slices[i - 1]?.y ?? over.y + over.h;
+      expect(r.y + r.h).toBeCloseTo(below, 6);
+    });
+    // Shares are rounded to 0.001 points, so the tops can differ by a fraction of a pixel.
+    expect(Math.abs(slices[slices.length - 1].y - over.y)).toBeLessThan(0.1);
   }
 });
 
