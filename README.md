@@ -2,13 +2,17 @@
 
 Animated visualization of how US household income distribution has changed from 1971 to 2024, rendered as shareable video. Inspired by [Alan Smith's work at the Financial Times](https://www.ft.com/content/98ce14ee-99a6-11e5-95c7-d47aa298f769?syn-25a6b1a6=1) using Pew Research Center methodology.
 
-https://github.com/user-attachments/assets/03c3e6e3-af46-4929-9cb4-4d6e50f09152
+![Histogram of US household income in 2024 with the 1971 shape as an outline](docs/hero.png)
 
-The distribution flattens and shifts right over 50 years: the middle class hollows out as households move into both lower and upper income tiers.
+From 1971 to 2024, the share of adults in middle-income households fell from 60% to 50%. The upper-income share grew from 12% to 18%, and the lower-income share grew from 29% to 32%. "Middle income" is relative here: it means two-thirds to double the median of the same year.
+
+Incomes also rose. The median grew from $63,171 to $108,276 in 2024 dollars. If the 1971 thresholds stay fixed in real dollars, the lower-income share falls from 29% to 15%, and the upper-income share grows from 12% to 42%.
 
 ## What this does
 
-A histogram of size-adjusted household income (in constant 2024 dollars) animates through 5-year snapshots from 1971 to 2024. A reference line preserves the 1971 shape for comparison. A shaded band tracks the "middle income" range as it shifts.
+A histogram of size-adjusted household income (in 2024 dollars) moves through all 54 years from 1971 to 2024. The colors show the lower, middle, and upper income groups. An outline keeps the 1971 shape for comparison, and a dashed line shows the median.
+
+The bars move smoothly between years. The data is exact at each year and interpolated for the few frames in between.
 
 Output formats:
 - **Landscape** (1920x1080) -- presentations, YouTube
@@ -30,7 +34,14 @@ bun run dev          # opens Remotion Studio at localhost:3000
 To render final videos:
 
 ```bash
-bun run render.ts    # outputs MP4 + WebM for all 3 formats to ../output/
+bun run render               # MP4 + WebM for all 3 formats, to ../output/
+bun run render landscape     # one format only
+```
+
+To run the tests:
+
+```bash
+bun test                     # includes a test that bar area matches population share
 ```
 
 ## Reprocessing from source data
@@ -38,7 +49,7 @@ bun run render.ts    # outputs MP4 + WebM for all 3 formats to ../output/
 If you want to regenerate the data from raw microdata:
 
 1. Create an account at [IPUMS CPS](https://cps.ipums.org/cps/)
-2. Create an extract with variables: `YEAR`, `SERIAL`, `MONTH`, `CPSID`, `ASECFLAG`, `HFLAG`, `ASECWTH`, `NUMPREC`, `HHINCOME`, `PERNUM`, `CPSIDP`, `CPSIDV`, `ASECWT`, `ASECWTCVD`, `AGE`
+2. Create an extract with variables: `YEAR`, `HFLAG`, `NUMPREC`, `HHINCOME`, `ASECWT`, `ASECWTCVD`, `AGE`
 3. Select all ASEC samples (1972-2025)
 4. Download the `.dat.gz` and `.xml` codebook into `ipums_extract/`
 5. Run the processing script:
@@ -59,13 +70,13 @@ Total household income (`HHINCOME`), adjusted for household size using the squar
 adjusted_income = household_income / sqrt(household_size) * sqrt(3)
 ```
 
-Household-size medians are still computed per year using household-level weights (`ASECWTH`) and exported as diagnostics, but they do not affect the published income series.
-
-After inflation adjustment, negative adjusted incomes are floored at $0 and treated as part of the first bar rather than shown as a separate negative-income range.
+After inflation adjustment, negative adjusted incomes are set to $0 and counted in the first bar.
 
 ### Population
 
-Adults age 18+, weighted by ASEC person supplement weights (`ASECWT`). For survey year 2020, the pipeline uses `ASECWTCVD` when available because IPUMS recommends it for COVID-era ASEC nonresponse adjustment.
+Adults age 18+, weighted by the ASEC person weight (`ASECWT`).
+
+For survey year 2020 (income year 2019), IPUMS recommends `ASECWTCVD`, a weight that adjusts for nonresponse during COVID. The pipeline uses it when the extract contains it. The extract behind the committed data does not contain it, so the 2019 point uses `ASECWT` and probably overstates income.
 
 For survey year 2014, only the redesigned income-question subsample (`HFLAG=1`) is used. That yields the point labeled 2013, which should be treated as a redesign break rather than a fully comparable continuation of the earlier series.
 
@@ -78,23 +89,19 @@ Deflated to 2024 dollars using the Census Bureau's hybrid price index:
 
 Sources: [Census P-60/279](https://www2.census.gov/programs-surveys/demo/tables/p60/279/annual-index-value_annual-percent-change.xls), [FRED SUUR0000SA0](https://fred.stlouisfed.org/series/SUUR0000SA0).
 
-### Binning
+### Bins
 
-The x-axis uses a non-linear scale with four visual zones to show detail where the data is dense while still capturing the right tail:
+The x-axis is linear, with 30 bins of $10k from $0 to $300k. Equal area therefore means an equal number of adults.
 
-| Zone | Income range | Bins | Bin width |
-|------|-------------|------|-----------|
-| 1 | $0 -- $70k | 14 | $5k |
-| 2 | $70k -- $140k | 14 | $5k |
-| 3 | $140k -- $280k | 14 | $10k |
-| 4 | $280k -- $500k | 11 | $20k |
-| Overflow | $500k+ | 1 | -- |
+Adults above $300k (8.9% in 2024) go into one separate block. The block has no true width, so it is drawn six bins wide with its height divided by six. Its area uses the same scale as the bars.
 
-The y-axis shows **density** (% of adults per $1,000 of income). This ensures bar *area* is proportional to population share -- essential for visual accuracy when bins have different widths.
+### High incomes before 1995
 
-### Middle-income band
+The Census Bureau changed how it records very high incomes in the 1996 survey (income year 1995). Earlier files cap high values, and later files replace them with group averages ([Larrimore et al., NBER 13941](https://www.nber.org/papers/w13941.pdf)). Part of the growth at the top between 1994 and 1995 comes from this change. The medians are not sensitive to it.
 
-Defined as 2/3 to 2x the weighted median, following Pew Research Center methodology. Computed dynamically per year.
+### Middle income
+
+Defined as 2/3 to 2x the weighted median, following Pew Research Center methodology. The pipeline computes the thresholds and the group shares from the microdata for each year.
 
 ## Project structure
 
@@ -103,10 +110,9 @@ income-shift/
   process                    # Python data pipeline (standalone, uv shebang)
   video/
     src/
-      data.json              # pre-processed distribution data (97KB)
+      data.json              # pre-processed distribution data
       components/            # React/SVG chart components
-      lib/                   # scales, interpolation, timeline, formatting
-      layouts/               # responsive dimensions per format
+      lib/                   # data access, geometry, layouts, timeline
     render.ts                # batch render script
   output/                    # rendered videos (gitignored)
 ```

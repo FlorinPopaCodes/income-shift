@@ -1,45 +1,13 @@
-import { interpolate } from "remotion";
-import type { AnimationState } from "../types";
-import { easeInOutCubic } from "./interpolation";
+import { years } from "./data";
 
-// Timeline: 450 frames @ 30fps = 15s
-// Setup: 0-89 (3.0s) - everything visible, reference line draws in
-// Sweep: 90-359 (9.0s) - year-by-year animation
-// Hold:  360-449 (3.0s) - static final state
+export const FPS = 30;
+const INTRO = 75;
+const FRAMES_PER_YEAR = 6;
+const HOLD = 120;
 
-const SETUP_END = 89;
-const SWEEP_START = 90;
-const SWEEP_END = 359;
+const STEPS = years.length - 1;
+export const DURATION = INTRO + STEPS * FRAMES_PER_YEAR + HOLD;
 
-export function getAnimationState(
-  frame: number,
-  _fps: number,
-  _durationInFrames: number,
-  numYears: number,
-): AnimationState {
-  // Reference line draws from x=0 to x=1M over the setup phase
-  const refLineProgress = interpolate(frame, [0, SETUP_END], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-
-  if (frame <= SETUP_END) {
-    return { phase: "setup", yearProgress: 0, refLineProgress };
-  }
-
-  if (frame <= SWEEP_END) {
-    const sweepFrame = frame - SWEEP_START;
-    const sweepTotal = SWEEP_END - SWEEP_START;
-    const rawT = sweepFrame / sweepTotal;
-
-    const rawYear = rawT * (numYears - 1);
-    const yearFloor = Math.floor(rawYear);
-    const yearFrac = rawYear - yearFloor;
-    const easedFrac = easeInOutCubic(yearFrac);
-    const yearProgress = (yearFloor + easedFrac) / (numYears - 1);
-
-    return { phase: "sweep", yearProgress, refLineProgress: 1 };
-  }
-
-  return { phase: "hold", yearProgress: 1, refLineProgress: 1 };
-}
+/** Position in `years` for a frame: a hold, one even step per year, a hold. */
+export const positionAt = (frame: number) =>
+  Math.min(Math.max((frame - INTRO) / FRAMES_PER_YEAR, 0), STEPS);

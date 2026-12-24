@@ -5,7 +5,10 @@ import { renderMedia, selectComposition } from "@remotion/renderer";
 import path from "path";
 import fs from "fs";
 
-const COMPOSITIONS = ["landscape", "square", "vertical"];
+const requested = process.argv.slice(2);
+const COMPOSITIONS = requested.length
+  ? requested
+  : ["landscape", "square", "vertical"];
 const OUTPUT_DIR = path.resolve("../output");
 
 async function main() {
@@ -40,8 +43,19 @@ async function main() {
     await renderMedia({
       composition,
       serveUrl: bundleLocation,
-      codec: "vp8",
+      codec: "vp9",
       outputLocation: webmPath,
+      // VP8 loses the background color, and VP9 is slow without these flags.
+      ffmpegOverride: ({ args }) => [
+        ...args.slice(0, -1),
+        "-deadline",
+        "good",
+        "-cpu-used",
+        "4",
+        "-row-mt",
+        "1",
+        args[args.length - 1],
+      ],
     });
     console.log(`  Done: ${webmPath}`);
   }
